@@ -1,0 +1,199 @@
+// This is your Prisma schema file for XuMarket
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum XuType {
+  TIKTOK
+  SHOPEE
+  GENERAL
+}
+
+enum DiscountType {
+  PERCENT
+  FIXED
+}
+
+enum PaymentStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  name         String
+  avatar       String?
+  role         Role     @default(USER)
+  phone        String?
+  zaloPhone    String?
+  isActive     Boolean  @default(true)
+
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  tokenVersion Int      @default(0)
+
+  refreshTokens RefreshToken[]
+  paymentOrders PaymentOrder[]
+  xuBalance     XuBalance?
+
+  @@map("users")
+}
+
+model RefreshToken {
+  id         String    @id @default(cuid())
+  tokenHash  String    @unique
+  family     String
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  replacedBy String?
+  userAgent  String?
+  ipAddress  String?
+  createdAt  DateTime  @default(now())
+
+  @@index([userId])
+  @@index([family])
+  @@index([expiresAt])
+  @@map("refresh_tokens")
+}
+
+model XuBalance {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tiktokXu  Int      @default(0)
+  shopeeXu  Int      @default(0)
+  generalXu Int      @default(0)
+  updatedAt DateTime @updatedAt
+
+  @@map("xu_balances")
+}
+
+model XuPackage {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  xuAmount    Int
+  bonusXu     Int      @default(0)
+  priceVnd    Int
+  xuType      XuType   @default(GENERAL)
+  imageUrl    String?
+  isActive    Boolean  @default(true)
+  isPopular   Boolean  @default(false)
+  sortOrder   Int      @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  paymentOrders PaymentOrder[]
+
+  @@map("xu_packages")
+}
+
+model Campaign {
+  id          String    @id @default(cuid())
+  name        String
+  slug        String    @unique
+  description String?
+  bannerUrl   String?
+  startDate   DateTime
+  endDate     DateTime
+  isActive    Boolean   @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  vouchers Voucher[]
+
+  @@map("campaigns")
+}
+
+model Voucher {
+  id             String       @id @default(cuid())
+  code           String       @unique
+  name           String
+  description    String?
+  discountType   DiscountType
+  discountValue  Float
+  minOrderVnd    Int          @default(0)
+  maxDiscountVnd Int?
+  totalUsage     Int?
+  usageCount     Int          @default(0)
+  maxPerUser     Int          @default(1)
+  isActive       Boolean      @default(true)
+  isPublic       Boolean      @default(true)
+  expiresAt      DateTime?
+
+  campaignId String?
+  campaign   Campaign? @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  paymentOrders PaymentOrder[]
+
+  @@map("vouchers")
+}
+
+model PaymentOrder {
+  id          String @id @default(cuid())
+  orderCode   String @unique
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id])
+
+  xuPackageId String
+  xuPackage   XuPackage @relation(fields: [xuPackageId], references: [id])
+
+  originalVnd Int
+  discountVnd Int    @default(0)
+  finalVnd    Int
+  xuAmount    Int
+  bonusXu     Int    @default(0)
+  xuType      XuType
+
+  voucherId String?
+  voucher   Voucher? @relation(fields: [voucherId], references: [id], onDelete: SetNull)
+
+  status      PaymentStatus @default(PENDING)
+  bankTxnRef  String?
+  adminNote   String?
+  confirmedAt DateTime?
+  confirmedBy String?
+
+  expiresAt DateTime
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+  @@index([status])
+  @@index([orderCode])
+  @@index([createdAt])
+  @@map("payment_orders")
+}
+
+model SiteConfig {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  value     String
+  updatedAt DateTime @updatedAt
+
+  @@map("site_config")
+}
